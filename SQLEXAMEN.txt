@@ -1,0 +1,136 @@
+
+DROP DATABASE IF EXISTS personal_medico;
+CREATE DATABASE personal_medico;
+USE personal_medico;
+
+
+CREATE TABLE medicos_gestion (
+    id_medicos INT AUTO_INCREMENT PRIMARY KEY,
+    nombre_medico VARCHAR(100) NOT NULL,
+    tipo ENUM('titular', 'interino', 'sustituto') NOT NULL,
+    inicio_de_consulta DATE,
+    final_de_consulta DATE,
+    periodos_de_sustitucion DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-
+CREATE TABLE empleados (
+    id_empleados INT AUTO_INCREMENT PRIMARY KEY,
+    nombre_empleados VARCHAR(100) NOT NULL,
+    descripcion TEXT,
+    cargo ENUM('ATS', 'auxiliares de enfermería', 'celadores', 'administrativos') NOT NULL,
+    estado_eps ENUM('activa', 'desactivada', 'no tiene') NOT NULL,
+    periodos_de_sustitucion DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE TABLE pacientes (
+    id_pacientes INT AUTO_INCREMENT PRIMARY KEY,
+    nombre_paciente VARCHAR(50) NOT NULL,
+    id_medicos INT,
+    fecha_hora DATETIME DEFAULT CURRENT_TIMESTAMP,
+    estado ENUM('internado', 'ambulatorio', 'retirado') NOT NULL,
+    FOREIGN KEY (id_medicos) REFERENCES medicos_gestion(id_medicos)
+);
+
+
+CREATE TABLE control_vacaciones (
+    id_vacaciones INT AUTO_INCREMENT PRIMARY KEY,
+    id_empleados INT NOT NULL,
+    id_medicos INT NOT NULL,
+    inicio DATE,
+    final DATE,
+    cargo ENUM('medico', 'otro') NOT NULL,
+    FOREIGN KEY (id_medicos) REFERENCES medicos_gestion(id_medicos),
+    FOREIGN KEY (id_empleados) REFERENCES empleados(id_empleados)
+);
+
+INSERT INTO medicos_gestion (nombre_medico, tipo, inicio_de_consulta, final_de_consulta)
+VALUES 
+('Juan Pérez', 'interino', '2024-12-02', '2025-12-03'),
+('Ana Gómez', 'titular', '2024-11-01', '2025-11-01'),
+('Luis Torres', 'sustituto', '2025-01-15', '2025-03-15');
+
+INSERT INTO empleados (nombre_empleados, cargo, estado_eps)
+VALUES 
+('Pedro López', 'ATS', 'activa'),
+('María Ruiz', 'celadores', 'desactivada'),
+('José Martínez', 'administrativos', 'activa');
+
+INSERT INTO pacientes (nombre_paciente, id_medicos, estado)
+VALUES 
+('Antonio', 1, 'internado'),
+('Lucía', 1, 'ambulatorio'),
+('Carlos', 2, 'internado'),
+('Sofía', 3, 'retirado');
+
+INSERT INTO control_vacaciones (id_empleados, id_medicos, inicio, final, cargo)
+VALUES 
+(1, 1, '2025-01-10', '2025-01-20', 'medico'),
+(2, 2, '2025-02-01', '2025-02-12', 'otro'),
+(3, 3, '2025-03-05', '2025-03-15', 'otro');
+
+
+
+-- 1. Número de pacientes atendidos por cada médico
+SELECT m.nombre_medico, COUNT(p.id_pacientes) AS total_pacientes
+FROM medicos_gestion m
+LEFT JOIN pacientes p ON m.id_medicos = p.id_medicos
+GROUP BY m.id_medicos;
+
+-- 2. Total de días de vacaciones planificadas por cada empleado
+SELECT e.nombre_empleados,
+       SUM(DATEDIFF(c.final, c.inicio)) AS total_dias_vacaciones
+FROM empleados e
+JOIN control_vacaciones c ON e.id_empleados = c.id_empleados
+GROUP BY e.id_empleados;
+
+-- 3. Médicos con mayor cantidad de horas de consulta en la semana
+SELECT nombre_medico,
+       SUM(TIMESTAMPDIFF(HOUR, inicio_de_consulta, final_de_consulta)) AS horas_totales
+FROM medicos_gestion
+GROUP BY id_medicos
+ORDER BY horas_totales DESC;
+
+-- 4. Número de sustituciones realizadas por cada médico sustituto
+SELECT nombre_medico, COUNT(*) AS total_sustituciones
+FROM medicos_gestion
+WHERE tipo = 'sustituto'
+GROUP BY id_medicos;
+
+-- 5. Número de médicos que están actualmente en sustitución
+SELECT COUNT(*) AS medicos_en_sustitucion
+FROM medicos_gestion
+WHERE tipo = 'sustituto';
+
+-- 6. Horas totales de consulta por médico por día de la semana
+SELECT nombre_medico,
+       DAYNAME(inicio_de_consulta) AS dia_semana,
+       SUM(TIMESTAMPDIFF(HOUR, inicio_de_consulta, final_de_consulta)) AS horas_totales
+FROM medicos_gestion
+GROUP BY id_medicos, dia_semana;
+
+-- 7. Médico con mayor cantidad de pacientes asignados
+SELECT m.nombre_medico, COUNT(p.id_pacientes) AS total_pacientes
+FROM medicos_gestion m
+JOIN pacientes p ON m.id_medicos = p.id_medicos
+GROUP BY m.id_medicos
+ORDER BY total_pacientes DESC
+LIMIT 1;
+
+-- 8. Empleados con más de 10 días de vacaciones disfrutadas
+SELECT e.nombre_empleados,
+       SUM(DATEDIFF(c.final, c.inicio)) AS total_dias
+FROM empleados e
+JOIN control_vacaciones c ON e.id_empleados = c.id_empleados
+GROUP BY e.id_empleados
+HAVING total_dias > 10;
+
+-- 9. Médicos que actualmente están realizando una sustitución
+SELECT nombre_medico
+FROM medicos_gestion
+WHERE tipo = 'sustituto'
+  AND CURRENT_DATE BETWEEN inicio_de_consulta AND final_de_consulta;
+
+
+
